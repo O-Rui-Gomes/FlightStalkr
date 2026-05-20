@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "OPO Arrivals",
+    "slug": "opo-arrivals-flic",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.local.opoarrivals"
+    }
+  }
+}

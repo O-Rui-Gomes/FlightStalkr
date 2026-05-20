@@ -1,0 +1,43 @@
+export const AIRLINE_NAMES: Record<string, string> = {
+  A3: "Aegean Airlines",
+  AF: "Air France",
+  AT: "Royal Air Maroc",
+  BA: "British Airways",
+  BT: "airBaltic",
+  DI: "Marabu",
+  DJ: "Star Air",
+  DS: "EasyJet Switzerland",
+  EC: "easyJet Europe",
+  EJU: "easyJet Europe",
+  EW: "Eurowings",
+  FB: "Bulgaria Air",
+  FI: "Icelandair",
+  FR: "Ryanair",
+  FX: "FedEx",
+  GN: "Gama Aviation",
+  HV: "Transavia",
+  IB: "Iberia",
+  KL: "KLM",
+  LH: "Lufthansa",
+  LX: "SWISS",
+  NT: "Binter Canarias",
+  OS: "Austrian Airlines",
+  QS: "Smartwings",
+  S4: "Azores Airlines",
+  SN: "Brussels Airlines",
+  TO: "Transavia France",
+  TP: "TAP Air Portugal",
+  TUI: "TUI",
+  U2: "easyJet",
+  UX: "Air Europa",
+  V7: "Volotea",
+  VY: "Vueling",
+  W4: "Wizz Air",
+  W6: "Wizz Air",
+  W9: "Wizz Air UK",
+  X3: "TUI fly Deutschland"
+};
+
+export function getAirlineName(code: string): string {
+  return AIRLINE_NAMES[code] ?? code;
+}
