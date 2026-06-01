@@ -21,7 +21,8 @@ import { getAirlineName } from "./src/airlines";
 import { fetchFlicArrivals, FlightRecord, FlicArrivals } from "./src/flic";
 
 type FilterKey = "all" | "active" | "arrived" | "cancelled" | "missingStand";
-type AppMode = "home" | "reception" | "gates" | "board";
+type AppMode = "reception" | "gates" | "board";
+type GateFilterKey = "next90" | "earlier" | "all";
 
 const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: "all", label: "All" },
@@ -31,18 +32,25 @@ const FILTERS: Array<{ key: FilterKey; label: string }> = [
   { key: "missingStand", label: "No stand" }
 ];
 
+const GATE_FILTERS: Array<{ key: GateFilterKey; label: string }> = [
+  { key: "next90", label: "Prox. 1h30" },
+  { key: "earlier", label: "Anteriores" },
+  { key: "all", label: "Todos" }
+];
+
 const CUSTOM_LOGOS_STORAGE_KEY = "customAirlineLogos";
 const CUSTOM_NAMES_STORAGE_KEY = "customAirlineNames";
 const DEPARTURE_DESTINATIONS_STORAGE_KEY = "departureDestinations";
 
 export default function App() {
-  const [mode, setMode] = useState<AppMode>("home");
+  const [mode, setMode] = useState<AppMode>("reception");
   const [data, setData] = useState<FlicArrivals | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterKey>("active");
+  const [gateFilter, setGateFilter] = useState<GateFilterKey>("next90");
   const [selectedAirline, setSelectedAirline] = useState("all");
   const [customLogos, setCustomLogos] = useState<Record<string, string>>({});
   const [customNames, setCustomNames] = useState<Record<string, string>>({});
@@ -238,6 +246,10 @@ export default function App() {
     return getGateFlights(data?.flights ?? []);
   }, [data?.flights]);
 
+  const visibleGateFlights = useMemo(() => {
+    return filterGateFlights(gateFlights, gateFilter);
+  }, [gateFilter, gateFlights]);
+
   const openDestinationEditor = useCallback((departureFlight: string) => {
     setEditingDepartureFlight(departureFlight);
     setEditingDestination(departureDestinations[departureFlight] ?? "");
@@ -264,79 +276,11 @@ export default function App() {
     setEditingDestination("");
   }, [departureDestinations, editingDepartureFlight, editingDestination]);
 
-  if (mode === "home") {
-    return (
-      <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
-        <View style={styles.homeHeader}>
-          <Text style={styles.title}>OPO Workboard</Text>
-          <Text style={styles.subtitle}>
-            {data?.updatedAt ? `Updated ${data.updatedAt}` : "Choose your work mode"}
-          </Text>
-        </View>
-
-        <View style={styles.homeContent}>
-          <Pressable
-            onPress={() => setMode("reception")}
-            style={styles.modeCardPrimary}
-          >
-            <Text style={styles.modeTitle}>Acolhimento</Text>
-            <Text style={styles.modeDescription}>
-              Últimos stands e próximos aviões a chegar.
-            </Text>
-            <View style={styles.modeStatsRow}>
-              <Text style={styles.modeStat}>
-                {receptionFlights.recent.length} últimos
-              </Text>
-              <Text style={styles.modeStat}>
-                {receptionFlights.upcoming.length} próximos
-              </Text>
-            </View>
-          </Pressable>
-
-          <Pressable onPress={() => setMode("board")} style={styles.modeCard}>
-            <Text style={styles.modeTitleSecondary}>Lista completa</Text>
-            <Text style={styles.modeDescriptionSecondary}>
-              Pesquisa, filtros por companhia e gestão de logos.
-            </Text>
-          </Pressable>
-
-          <Pressable onPress={() => setMode("gates")} style={styles.modeCard}>
-            <Text style={styles.modeTitleSecondary}>Portas</Text>
-            <Text style={styles.modeDescriptionSecondary}>
-              Partidas ligadas, destinos, stands e atrasos.
-            </Text>
-            <View style={styles.modeStatsRowLight}>
-              <Text style={styles.modeStatLight}>{gateFlights.length} partidas</Text>
-            </View>
-          </Pressable>
-
-          <View style={styles.modeCardDisabled}>
-            <Text style={styles.modeTitleMuted}>Terceiro trabalho</Text>
-            <Text style={styles.modeDescriptionSecondary}>
-              Reservado para o terceiro tipo de trabalho.
-            </Text>
-          </View>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   if (mode === "reception") {
     return (
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
-        <View style={styles.headerWithBack}>
-          <Pressable onPress={() => setMode("home")} style={styles.backButton}>
-            <Text style={styles.backButtonText}>Back</Text>
-          </Pressable>
-          <View style={styles.headerTitleBlock}>
-            <Text style={styles.title}>Acolhimento</Text>
-            <Text style={styles.subtitle}>
-              {data?.updatedAt ? `Updated ${data.updatedAt}` : "Stands recentes e próximos"}
-            </Text>
-          </View>
-        </View>
+        <View style={styles.header}><Text style={styles.title}>Acolhimento</Text><Text style={styles.subtitle}>{data?.updatedAt ? `Updated ${data.updatedAt}` : "Stands recentes e proximos"}</Text></View>
 
         {loading ? (
           <View style={styles.centerState}>
@@ -359,39 +303,30 @@ export default function App() {
           >
             <ReceptionSection
               companyNameFor={getCompanyName}
-              flights={receptionFlights.recent}
-              logoFor={getFlightLogo}
-              onPickLogo={pickAirlineLogo}
-              title="Últimos stands"
-            />
-            <ReceptionSection
-              companyNameFor={getCompanyName}
               flights={receptionFlights.upcoming}
               logoFor={getFlightLogo}
               onPickLogo={pickAirlineLogo}
-              title="Próximos a chegar"
+              title="Proximos a chegar"
+            />
+            <ReceptionSection
+              companyNameFor={getCompanyName}
+              flights={receptionFlights.recent}
+              logoFor={getFlightLogo}
+              onPickLogo={pickAirlineLogo}
+              title="Ultimos stands"
             />
           </ScrollView>
         )}
+        <BottomTabs mode={mode} onChangeMode={setMode} />
       </SafeAreaView>
-    );
-  }
+      );
+      }
 
-  if (mode === "gates") {
+      if (mode === "gates") {
     return (
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
-        <View style={styles.headerWithBack}>
-          <Pressable onPress={() => setMode("home")} style={styles.backButton}>
-            <Text style={styles.backButtonText}>Back</Text>
-          </Pressable>
-          <View style={styles.headerTitleBlock}>
-            <Text style={styles.title}>Portas</Text>
-            <Text style={styles.subtitle}>
-              {data?.updatedAt ? `Updated ${data.updatedAt}` : "Partidas ligadas"}
-            </Text>
-          </View>
-        </View>
+        <View style={styles.header}><Text style={styles.title}>Portas</Text><Text style={styles.subtitle}>{data?.updatedAt ? `Updated ${data.updatedAt}` : "Partidas ligadas"}</Text></View>
 
         {loading ? (
           <View style={styles.centerState}>
@@ -406,31 +341,54 @@ export default function App() {
             </Pressable>
           </View>
         ) : (
-          <FlatList
-            contentContainerStyle={styles.gatesContent}
-            data={gateFlights}
-            keyExtractor={(item) => item.id}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />
-            }
-            renderItem={({ item }) => (
-              <GateCard
-                companyName={getCompanyName(item.airline)}
-                destination={departureDestinations[item.departingFlightNumber] ?? ""}
-                flight={item}
-                logoUrl={getFlightLogo(item)}
-                onEditDestination={() => openDestinationEditor(item.departingFlightNumber)}
-                onPickLogo={() => pickAirlineLogo(item.airline)}
-              />
-            )}
-            ListEmptyComponent={
-              <View style={styles.centerState}>
-                <Text style={styles.stateText}>
-                  Não há partidas ligadas aos voos de chegada.
-                </Text>
-              </View>
-            }
-          />
+          <View style={styles.gatesBody}>
+            <View style={styles.gateFilterRow}>
+              {GATE_FILTERS.map((item) => (
+                <Pressable
+                  key={item.key}
+                  onPress={() => setGateFilter(item.key)}
+                  style={[
+                    styles.gateFilterButton,
+                    gateFilter === item.key && styles.gateFilterButtonActive
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.gateFilterText,
+                      gateFilter === item.key && styles.gateFilterTextActive
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <FlatList
+              contentContainerStyle={styles.gatesContent}
+              data={visibleGateFlights}
+              keyExtractor={(item) => item.id}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />
+              }
+              renderItem={({ item }) => (
+                <GateCard
+                  companyName={getCompanyName(item.airline)}
+                  destination={departureDestinations[item.departingFlightNumber] ?? ""}
+                  flight={item}
+                  logoUrl={getFlightLogo(item)}
+                  onEditDestination={() => openDestinationEditor(item.departingFlightNumber)}
+                  onPickLogo={() => pickAirlineLogo(item.airline)}
+                />
+              )}
+              ListEmptyComponent={
+                <View style={styles.centerState}>
+                  <Text style={styles.stateText}>
+                    Nao ha partidas nesta janela.
+                  </Text>
+                </View>
+              }
+            />
+          </View>
         )}
 
         <DestinationModal
@@ -440,6 +398,7 @@ export default function App() {
           onChangeDestination={setEditingDestination}
           onSave={saveDestination}
         />
+        <BottomTabs mode={mode} onChangeMode={setMode} />
       </SafeAreaView>
     );
   }
@@ -447,17 +406,7 @@ export default function App() {
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style="dark" />
-      <View style={styles.headerWithBack}>
-        <Pressable onPress={() => setMode("home")} style={styles.backButton}>
-          <Text style={styles.backButtonText}>Back</Text>
-        </Pressable>
-        <View style={styles.headerTitleBlock}>
-          <Text style={styles.title}>OPO Arrivals</Text>
-          <Text style={styles.subtitle}>
-            {data?.updatedAt ? `Updated ${data.updatedAt}` : "TAP FLIC"}
-          </Text>
-        </View>
-      </View>
+      <View style={styles.header}><Text style={styles.title}>Lista</Text><Text style={styles.subtitle}>{data?.updatedAt ? `Updated ${data.updatedAt}` : "TAP FLIC"}</Text></View>
 
       <TextInput
         autoCapitalize="characters"
@@ -628,11 +577,44 @@ export default function App() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+      <BottomTabs mode={mode} onChangeMode={setMode} />
+      </SafeAreaView>
+      );
+      }
+
+function BottomTabs({
+  mode,
+  onChangeMode
+}: {
+  mode: AppMode;
+  onChangeMode: (mode: AppMode) => void;
+}) {
+  const tabs: Array<{ key: AppMode; label: string }> = [
+    { key: "reception", label: "Acolhimento" },
+    { key: "gates", label: "Portas" },
+    { key: "board", label: "Lista" }
+  ];
+
+  return (
+    <View style={styles.tabBar}>
+      {tabs.map((tab) => (
+        <Pressable
+          key={tab.key}
+          onPress={() => onChangeMode(tab.key)}
+          style={[styles.tabButton, mode === tab.key && styles.tabButtonActive]}
+        >
+          <Text
+            style={[styles.tabButtonText, mode === tab.key && styles.tabButtonTextActive]}
+          >
+            {tab.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
-function FlightCard({
+      function FlightCard({
   flight,
   companyName,
   logoUrl,
@@ -716,7 +698,7 @@ function ReceptionSection({
         <Text style={styles.sectionCount}>{flights.length}</Text>
       </View>
       {flights.length === 0 ? (
-        <Text style={styles.emptySectionText}>Sem voos nesta secção.</Text>
+        <Text style={styles.emptySectionText}>Sem voos nesta seccao.</Text>
       ) : (
         flights.map((flight) => (
           <ReceptionCard
@@ -792,6 +774,7 @@ function GateCard({
 }) {
   const arrivalTime = flight.ata || flight.eta || flight.sta;
   const arrivalLabel = flight.ata ? "ATA" : flight.eta ? "ETA" : "STA";
+  const groundTime = getGroundTime(flight);
   const delay = getArrivalDelay(flight);
   const delayStyle =
     delay.status === "late"
@@ -807,48 +790,44 @@ function GateCard({
           <Text style={styles.gateStandLabel}>Stand</Text>
           <Text style={styles.gateStandValue}>{flight.stand || "-"}</Text>
         </View>
-
         <Pressable onPress={onPickLogo} style={styles.gateLogoButton}>
           <AirlineLogo
             code={flight.airline}
-            height={48}
+            height={40}
             logoUrl={logoUrl}
-            width={98}
+            width={82}
           />
         </Pressable>
-
         <View style={styles.gateFlightBlock}>
-          <Text style={styles.gateDepartureFlight}>
-            {flight.departingFlightNumber || "Sem partida"}
-          </Text>
-          <Text numberOfLines={1} style={styles.gateCompany}>
-            {companyName}
-          </Text>
-          <Pressable onPress={onEditDestination} style={styles.destinationButton}>
-            <Text style={destination ? styles.destinationText : styles.destinationMissing}>
-              {destination || "Adicionar destino"}
+          <View style={styles.gateRouteRow}>
+            <Text style={styles.gateDepartureFlight}>
+              {flight.departingFlightNumber || "Sem partida"}
             </Text>
-          </Pressable>
+            <Text style={styles.gateArrow}>to</Text>
+            <Pressable onPress={onEditDestination} style={styles.destinationButton}>
+              <Text style={destination ? styles.destinationText : styles.destinationMissing}>
+                {destination || "Destino"}
+              </Text>
+            </Pressable>
+          </View>
+          <Text numberOfLines={1} style={styles.gateCompany}>{companyName}</Text>
+          <View style={styles.gateTimesLine}>
+            <Text style={styles.gateTimesText}>
+              Chega {arrivalTime || "-"} ({arrivalLabel})
+            </Text>
+            <Text style={styles.gateTimesText}>Sai {flight.std || "-"}</Text>
+          </View>
+        </View>
+        <View style={[styles.delayPill, delayStyle]}>
+          <Text style={styles.delayPillLabel}>Atraso</Text>
+          <Text style={styles.delayPillValue}>{delay.label}</Text>
         </View>
       </View>
 
-      <View style={styles.gateMetaRow}>
-        <View style={styles.gateMetaItem}>
-          <Text style={styles.gateMetaLabel}>Chegada</Text>
-          <Text style={styles.gateMetaValue}>{flight.arrivalFlightNumber}</Text>
-        </View>
-        <View style={styles.gateMetaItem}>
-          <Text style={styles.gateMetaLabel}>{arrivalLabel}</Text>
-          <Text style={styles.gateMetaValue}>{arrivalTime || "-"}</Text>
-        </View>
-        <View style={styles.gateMetaItem}>
-          <Text style={styles.gateMetaLabel}>STD</Text>
-          <Text style={styles.gateMetaValue}>{flight.std || "-"}</Text>
-        </View>
-        <View style={[styles.gateMetaItem, delayStyle]}>
-          <Text style={styles.gateMetaLabel}>Atraso</Text>
-          <Text style={styles.gateMetaValue}>{delay.label}</Text>
-        </View>
+      <View style={styles.gateArrivalLine}>
+        <Text style={styles.gateArrivalText}>Chegada {flight.arrivalFlightNumber}</Text>
+        <Text style={styles.gateArrivalText}>Origem {flight.origin || "-"}</Text>
+        <Text style={styles.gateArrivalText}>Chao {groundTime}</Text>
       </View>
     </View>
   );
@@ -997,6 +976,50 @@ function getGateFlights(flights: FlightRecord[]) {
     });
 }
 
+function filterGateFlights(flights: FlightRecord[], filter: GateFilterKey) {
+  const now = new Date();
+  const nowMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+
+  if (filter === "all") {
+    return flights;
+  }
+
+  const filtered = flights
+    .map((flight) => ({
+      flight,
+      delta: getStdDelta(flight, nowMinutes)
+    }))
+    .filter((item) => {
+      if (item.delta === null) {
+        return filter === "earlier";
+      }
+
+      if (filter === "next90") {
+        return item.delta >= 0 && item.delta <= 90;
+      }
+
+      return item.delta < 0;
+    });
+
+  if (filter === "earlier") {
+    return filtered
+      .sort((a, b) => (b.delta ?? -9999) - (a.delta ?? -9999))
+      .map((item) => item.flight);
+  }
+
+  return filtered.map((item) => item.flight);
+}
+
+function getStdDelta(flight: FlightRecord, nowMinutes: number): number | null {
+  const stdMinutes = timeToMinutes(flight.std);
+
+  if (stdMinutes === null) {
+    return null;
+  }
+
+  return signedMinuteDelta(stdMinutes, nowMinutes);
+}
+
 function getArrivalDelay(flight: FlightRecord) {
   const planned = timeToMinutes(flight.sta);
   const actual = timeToMinutes(flight.ata || flight.eta);
@@ -1016,6 +1039,34 @@ function getArrivalDelay(flight: FlightRecord) {
   }
 
   return { label: "OK", status: "onTime" as const };
+}
+
+function getGroundTime(flight: FlightRecord): string {
+  const arrival = timeToMinutes(flight.sta);
+  const departure = timeToMinutes(flight.std);
+
+  if (arrival === null || departure === null) {
+    return "-";
+  }
+
+  let minutes = departure - arrival;
+
+  if (minutes < 0) {
+    minutes += 1440;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+
+  if (hours <= 0) {
+    return `${remainingMinutes}m`;
+  }
+
+  if (remainingMinutes === 0) {
+    return `${hours}h`;
+  }
+
+  return `${hours}h${remainingMinutes.toString().padStart(2, "0")}`;
 }
 
 function timeToMinutes(time: string): number | null {
@@ -1049,8 +1100,36 @@ const styles = StyleSheet.create({
   },
   header: {
     paddingHorizontal: 18,
-    paddingTop: 14,
+    paddingTop: 34,
+    paddingBottom: 8
+  },
+  tabBar: {
+    backgroundColor: "#ffffff",
+    borderTopColor: "#dfe3e8",
+    borderTopWidth: 1,
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 8,
     paddingBottom: 10
+  },
+  tabButton: {
+    alignItems: "center",
+    backgroundColor: "#e9edf2",
+    borderRadius: 8,
+    flex: 1,
+    paddingVertical: 10
+  },
+  tabButtonActive: {
+    backgroundColor: "#006a4e"
+  },
+  tabButtonText: {
+    color: "#253041",
+    fontSize: 13,
+    fontWeight: "900"
+  },
+  tabButtonTextActive: {
+    color: "#ffffff"
   },
   homeHeader: {
     paddingHorizontal: 18,
@@ -1440,10 +1519,10 @@ const styles = StyleSheet.create({
   },
   receptionContent: {
     paddingHorizontal: 18,
-    paddingBottom: 28
+    paddingBottom: 12
   },
   receptionSection: {
-    marginTop: 8
+    marginTop: 6
   },
   sectionHeader: {
     alignItems: "center",
@@ -1453,7 +1532,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: "#111827",
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: "900"
   },
   sectionCount: {
@@ -1479,16 +1558,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     flexDirection: "row",
-    marginBottom: 9,
-    padding: 10
+    marginBottom: 7,
+    padding: 8
   },
   receptionStand: {
     alignItems: "center",
     backgroundColor: "#eaf2ff",
     borderRadius: 8,
-    minWidth: 68,
-    paddingHorizontal: 8,
-    paddingVertical: 8
+    minWidth: 62,
+    paddingHorizontal: 7,
+    paddingVertical: 7
   },
   receptionStandLabel: {
     color: "#42607c",
@@ -1498,31 +1577,31 @@ const styles = StyleSheet.create({
   },
   receptionStandValue: {
     color: "#0b4f9c",
-    fontSize: 21,
+    fontSize: 19,
     fontWeight: "900"
   },
   receptionLogoButton: {
     alignItems: "center",
     justifyContent: "center",
-    marginHorizontal: 9
+    marginHorizontal: 7
   },
   receptionInfo: {
     flex: 1
   },
   receptionFlight: {
     color: "#101828",
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: "900"
   },
   receptionCompany: {
     color: "#4b5563",
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     marginTop: 1
   },
   receptionRoute: {
     color: "#8a2f23",
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "900",
     marginTop: 1
   },
@@ -1530,9 +1609,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#f3f5f7",
     borderRadius: 8,
-    minWidth: 58,
-    paddingHorizontal: 8,
-    paddingVertical: 8
+    minWidth: 54,
+    paddingHorizontal: 7,
+    paddingVertical: 7
   },
   receptionTimeLabel: {
     color: "#69727f",
@@ -1541,21 +1620,49 @@ const styles = StyleSheet.create({
   },
   receptionTimeValue: {
     color: "#1f2937",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900",
     marginTop: 2
   },
   gatesContent: {
     paddingHorizontal: 18,
-    paddingBottom: 28
+    paddingBottom: 12
+  },
+  gatesBody: {
+    flex: 1
+  },
+  gateFilterRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingBottom: 10,
+    paddingHorizontal: 18
+  },
+  gateFilterButton: {
+    backgroundColor: "#e9edf2",
+    borderRadius: 8,
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 9
+  },
+  gateFilterButtonActive: {
+    backgroundColor: "#006a4e"
+  },
+  gateFilterText: {
+    color: "#253041",
+    fontSize: 13,
+    fontWeight: "900",
+    textAlign: "center"
+  },
+  gateFilterTextActive: {
+    color: "#ffffff"
   },
   gateCard: {
     backgroundColor: "#ffffff",
     borderColor: "#dfe3e8",
     borderRadius: 8,
     borderWidth: 1,
-    marginBottom: 10,
-    padding: 12
+    marginBottom: 8,
+    padding: 10
   },
   gateTopRow: {
     alignItems: "center",
@@ -1565,9 +1672,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#eaf2ff",
     borderRadius: 8,
-    minWidth: 68,
-    paddingHorizontal: 8,
-    paddingVertical: 8
+    minWidth: 62,
+    paddingHorizontal: 7,
+    paddingVertical: 7
   },
   gateStandLabel: {
     color: "#42607c",
@@ -1577,51 +1684,83 @@ const styles = StyleSheet.create({
   },
   gateStandValue: {
     color: "#0b4f9c",
-    fontSize: 21,
+    fontSize: 19,
     fontWeight: "900"
   },
   gateLogoButton: {
     alignItems: "center",
     justifyContent: "center",
-    marginHorizontal: 10
+    marginHorizontal: 8
   },
   gateFlightBlock: {
     flex: 1
   },
+  gateRouteRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5
+  },
   gateDepartureFlight: {
     color: "#101828",
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: "900"
+  },
+  gateArrow: {
+    color: "#69727f",
+    fontSize: 11,
+    fontWeight: "900",
+    textTransform: "uppercase"
   },
   gateCompany: {
     color: "#4b5563",
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     marginTop: 1
   },
+  gateTimesLine: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4
+  },
+  gateTimesText: {
+    color: "#253041",
+    fontSize: 12,
+    fontWeight: "800"
+  },
   destinationButton: {
-    alignSelf: "flex-start",
-    marginTop: 5
+    alignSelf: "flex-start"
   },
   destinationText: {
     backgroundColor: "#e7f6ed",
     borderRadius: 6,
     color: "#0f7a3e",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "900",
     overflow: "hidden",
-    paddingHorizontal: 8,
-    paddingVertical: 4
+    paddingHorizontal: 7,
+    paddingVertical: 3
   },
   destinationMissing: {
     backgroundColor: "#fff5d7",
     borderRadius: 6,
     color: "#8a5a00",
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "900",
     overflow: "hidden",
-    paddingHorizontal: 8,
-    paddingVertical: 4
+    paddingHorizontal: 7,
+    paddingVertical: 3
+  },
+  gateArrivalLine: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 8,
+    paddingLeft: 70
+  },
+  gateArrivalText: {
+    color: "#69727f",
+    fontSize: 11,
+    fontWeight: "800"
   },
   gateMetaRow: {
     flexDirection: "row",
@@ -1654,6 +1793,25 @@ const styles = StyleSheet.create({
   },
   delayOnTime: {
     backgroundColor: "#e7f6ed"
+  },
+  delayPill: {
+    alignItems: "center",
+    borderRadius: 8,
+    marginLeft: 8,
+    minWidth: 54,
+    paddingHorizontal: 6,
+    paddingVertical: 6
+  },
+  delayPillLabel: {
+    color: "#69727f",
+    fontSize: 9,
+    fontWeight: "900"
+  },
+  delayPillValue: {
+    color: "#1f2937",
+    fontSize: 13,
+    fontWeight: "900",
+    marginTop: 1
   },
   modalBackdrop: {
     alignItems: "center",
